@@ -40,8 +40,8 @@ header h1{font-size:clamp(24px,5vw,34px)}
 
 <style>
 main{display:grid;grid-template-columns:minmax(0,1fr);max-width:1400px;margin:auto}
-@media(min-width:900px){main{grid-template-columns:minmax(0,1fr) 380px;height:calc(100vh - 150px);min-height:520px}main #mapbox{height:100%}#panel{overflow-y:auto;border-left:1px solid var(--line)}}
-#mapbox{position:relative;background:var(--sea);height:min(58vh,max(300px,64vw),560px);touch-action:none;overflow:hidden}
+@media(min-width:900px){main{grid-template-columns:minmax(0,1fr) 14px var(--pw,380px);height:calc(100vh - 172px);min-height:520px}main #mapbox{height:100%}#panel{overflow-y:auto}main #split{cursor:col-resize;height:auto}main #split::after{width:4px;height:44px}}
+#mapbox{position:relative;background:var(--sea);height:var(--mh,min(58vh,max(300px,64vw),560px));touch-action:none;overflow:hidden}
 #map{width:100%;height:100%;display:block}
 #map path.c{fill:var(--land);stroke:var(--edge);stroke-width:.6;vector-effect:non-scaling-stroke;transition:fill .2s}
 @media(hover:hover){#map path.q:not(.sel):not(.ok):not(.bad):not(.tgt):hover{fill:light-dark(#e4dcc4,#41677a)}}
@@ -100,7 +100,13 @@ main{display:grid;grid-template-columns:minmax(0,1fr);max-width:1400px;margin:au
 .nblist .got{background:color-mix(in srgb,var(--ok) 22%,var(--panel))}
 .nblist .miss{background:color-mix(in srgb,var(--tgt) 35%,var(--panel))}
 .empty{color:var(--mute)}
+#split{height:18px;background:var(--panel);cursor:row-resize;touch-action:none;display:grid;place-items:center;user-select:none}
+#split::after{content:"";width:44px;height:4px;border-radius:2px;background:var(--mute);opacity:.6}
+#split:hover::after,#split.drag::after,#split:focus-visible::after{background:var(--acc);opacity:1}
+#split:focus-visible{outline:3px solid var(--tgt);outline-offset:-3px}
+.ghost{min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:transparent;font-weight:600;font-size:15px}
 </style>
+<div id="split" role="separator" tabindex="0" aria-label="Resize map and quiz" title="Drag to resize"></div>
 <section id="panel" aria-live="polite"></section>
 </main>
 
@@ -312,8 +318,9 @@ function next(first){
   }else if(M==='big'){
     let b=draw1('big');if(b===cur)b=draw1('big')||pool().find(x=>x!==cur);
     Q={pair:[cur,b]};
-    mark(cur,'sel');mark(b,'sel');zoomIds([cur,b],5,.7);
-    P.innerHTML=tag+`<p class="q">Which country is bigger?</p><h2>${esc(c.name)} or ${esc(info[b].name)}</h2><div class="opts">${[cur,b].map(o=>`<button data-o="${o}" class="pickflag">${flagImg(o)}<span>${esc(info[o].name)}</span></button>`).join('')}</div>`;
+    if(!first)home();
+    P.innerHTML=tag+`<p class="q">Which country is bigger?</p><h2>${esc(c.name)} or ${esc(info[b].name)}</h2><div class="opts">${[cur,b].map(o=>`<button data-o="${o}" class="pickflag">${flagImg(o)}<span>${esc(info[o].name)}</span></button>`).join('')}</div><button id="showmap" class="ghost">Show them on the map</button>`;
+    $('showmap').onclick=()=>{mark(cur,'sel');mark(b,'sel');zoomIds([cur,b],5,.7);$('showmap').remove()};
   }
   const opts=P.querySelector('.opts:not(.one)');
   if(opts)opts.onclick=e=>{const b=e.target.closest('button');if(b)pick(b.dataset.o,b)};
@@ -329,7 +336,7 @@ function pick(o,btn){
   if(M==='big'){
     const [a,b]=Q.pair,bg=info[a].area>=info[b].area?a:b,ok=o===bg;score(ok);
     btn.classList.add(ok?'ok':'bad');if(!ok)$('panel').querySelector(`.opts [data-o="${bg}"]`).classList.add('ok');
-    mark(bg,'ok');mark(bg===a?b:a,'tgt');
+    $('showmap')?.remove();mark(bg,'ok');mark(bg===a?b:a,'tgt');zoomIds([a,b],5,.7);
     const r=Math.max(info[a].area,info[b].area)/Math.min(info[a].area,info[b].area);
     const bars=[a,b].map(x=>`<div class="bar"><span>${esc(info[x].name)}</span><i style="width:${Math.max(2,100*info[x].area/info[bg].area)}%"></i><b>${fmt(info[x].area)} km²</b></div>`).join('');
     return reveal(ok,`${ok?'Correct!':'Not quite.'} ${esc(info[bg].name)} is ${r<1.1?'only slightly':r.toFixed(1)+'×'} bigger.`,null,`<div class="bars">${bars}</div>`);
@@ -366,6 +373,23 @@ function endNb(ok){
   for(const n of Q.nb)if(!Q.found.has(n))mark(n,'miss');
   const list=[...Q.nb].map(n=>`<span class="${Q.found.has(n)?'got':'miss'}">${esc(info[n].name)}</span>`).join('');
   reveal(ok,ok?'All found!':`${esc(info[cur].name)} has ${Q.nb.size} neighbour${Q.nb.size>1?'s':''}. Missed ones are in yellow.`,cur,`<p class="nblist">${list}</p>`);
+}
+
+/* ---------- draggable divider ---------- */
+{
+  const sp=$('split'),mn=document.querySelector('main'),root=document.documentElement,wide=()=>innerWidth>=900;
+  const set=(k,v)=>{root.style.setProperty(k,v+'px');try{localStorage.setItem('geo'+k,v)}catch(e){}};
+  try{for(const k of ['--pw','--mh']){const v=localStorage.getItem('geo'+k);if(v)root.style.setProperty(k,v+'px')}}catch(e){}
+  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+  const move=(x,y)=>{const r=mn.getBoundingClientRect();
+    if(wide())set('--pw',Math.round(clamp(r.right-x,280,r.width-320)));
+    else set('--mh',Math.round(clamp(y-$('mapbox').getBoundingClientRect().top,160,innerHeight-120)));};
+  sp.addEventListener('pointerdown',e=>{sp.setPointerCapture(e.pointerId);sp.classList.add('drag');e.preventDefault()});
+  sp.addEventListener('pointermove',e=>{if(sp.hasPointerCapture(e.pointerId))move(e.clientX,e.clientY)});
+  const end=e=>{sp.classList.remove('drag')};sp.addEventListener('pointerup',end);sp.addEventListener('pointercancel',end);
+  sp.addEventListener('keydown',e=>{const st=20,r=$('mapbox').getBoundingClientRect(),p=$('panel').getBoundingClientRect();
+    if(wide()&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){set('--pw',Math.round(clamp(p.width+(e.key==='ArrowLeft'?st:-st),280,mn.getBoundingClientRect().width-320)));e.preventDefault()}
+    if(!wide()&&(e.key==='ArrowUp'||e.key==='ArrowDown')){set('--mh',Math.round(clamp(r.height+(e.key==='ArrowDown'?st:-st),160,innerHeight-120)));e.preventDefault()}});
 }
 
 function start(data){
