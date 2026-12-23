@@ -128,6 +128,7 @@ select,input{font:inherit;font-size:16px;min-height:44px;padding:0 10px;border-r
 .board li.me{outline:2px solid var(--tgt)}.board li.off{opacity:.5}
 .verdict.big{font:700 clamp(28px,7vw,40px)/1.1 Sora,sans-serif}
 .rank{font-size:17px}
+.rules{display:grid;gap:10px;margin:12px 0}
 .podium{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:end;margin:12px 0 16px}
 .pod{display:grid;justify-items:center;gap:2px;padding:10px 6px;border-radius:12px 12px 0 0;background:var(--panel);text-align:center;font-size:14px}
 .pod b{font-size:16px;overflow-wrap:anywhere}.medal{font-size:30px}
@@ -2773,6 +2774,7 @@ function partyMenu(){
   $('phost').onclick=hostStart;
   $('pjoin').onsubmit=e=>{e.preventDefault();const c=$('pcode').value.trim().toUpperCase();if(c.length===4)joinScreen(c)};
 }
+function top0(){const P=$('panel');P.scrollTop=0;if(innerWidth>=900)window.scrollTo(0,0)}
 function setPartyChrome(on,label=''){
   document.body.classList.toggle('inparty',on);
   $('stats').innerHTML=on?`<span>${esc(label)}</span><button id="pleave" class="mini">Leave game</button>`:'';
@@ -2813,9 +2815,10 @@ function hostLobby(){
     <label>Region<select id="sR">${REGIONS.map(r=>`<option ${r===party.region?'selected':''}>${r}</option>`).join('')}</select></label>
   </div>
   <button id="pstart" class="go">Start the game</button>`;
+  top0();
   $('sN').onchange=e=>party.N=+e.target.value;$('sT').onchange=e=>party.T=+e.target.value;$('sM').onchange=e=>party.pm=e.target.value;$('sR').onchange=e=>party.region=e.target.value;
   $('pstart').onclick=()=>{if(!Object.values(party.players).some(p=>p.on))return $('plist').innerHTML='<p class="empty">Wait for at least one player to join.</p>';
-    S.region=party.region;decks={};party.n=0;for(const p of Object.values(party.players))p.score=0;home();hostQuestion()};
+    S.region=party.region;decks={};party.n=0;for(const p of Object.values(party.players))p.score=0;home();hostRules()};
   hostRefresh();
 }
 function hostRefresh(){
@@ -2846,6 +2849,23 @@ function hostMsg(c,m){
   }
 }
 const pub=Q=>{const {ans,about,label,areas,...rest}=Q;return rest};
+function hostRules(){
+  party.phase='rules';const T=party.T,on=Object.values(party.players).filter(p=>p.on);
+  const steps=[0,.25,.5,.75,1].map(f=>{const s=Math.round(f*T),v=Math.round(1000*(1-0.5*f));return `<div class="bar"><span>${f===0?'Instantly':'After '+s+' s'}</span><i style="width:${v/10}%"></i><b>${fmt(v)}</b></div>`}).join('');
+  $('panel').innerHTML=`<p class="q">Before we start</p><h2>How points work</h2>
+  <p>${party.N} questions, ${T} seconds each, ${on.length} player${on.length>1?'s':''}.</p>
+  <div class="rules">
+    <div class="fact"><b>Correct answer</b><span class="cap">500 to 1,000 points</span><br><span>The faster you answer, the more you get.</span></div>
+    <div class="bars">${steps}</div>
+    <div class="fact"><b>Wrong answer or no answer</b><span class="cap">0 points</span></div>
+    <div class="fact"><b>Map questions</b><span>Tap the country on your own map, then press Submit. The country's name stays hidden until the answer is shown.</span></div>
+    <div class="fact"><b>Choice questions</b><span>Press one of the answers. Your first press counts.</span></div>
+  </div>
+  <button id="pgo" class="go">Start with question 1</button><button id="pback" class="ghost" style="margin-top:10px">Back to settings</button>`;
+  top0();
+  $('pgo').onclick=hostQuestion;$('pback').onclick=hostLobby;
+  bcast({t:'rules',N:party.N,T});
+}
 function hostQuestion(){
   party.n++;let Q=null;
   for(let k=0;k<20&&!Q;k++){const m=party.pm==='mix'?PQ_MODES[Math.random()*PQ_MODES.length|0]:party.pm;Q=genQ(m)}
@@ -2853,6 +2873,7 @@ function hostQuestion(){
   party.Q=Q;party.phase='q';party.t0=Date.now();for(const p of Object.values(party.players))p.ans=null;
   qMap(Q);
   $('panel').innerHTML=`<p class="qnum">Question ${party.n} of ${party.N}</p>${timerBar()}${qHead(Q)}${qOpts(Q,false)}${Q.kind==='tap'?'<p class="empty">Players tap the country on their own map.</p>':''}<button id="pend" class="ghost">End question now</button>`;
+  top0();
   $('pend').onclick=hostReveal;
   bcast({t:'q',Q:pub(Q),n:party.n,N:party.N,T:party.T,left:party.T});
   runTimer(party.T,party.t0,()=>{party.to=setTimeout(hostReveal,700)});
@@ -2870,6 +2891,7 @@ function hostReveal(){
   const last=party.n>=party.N;
   $('panel').innerHTML=`<p class="qnum">Question ${party.n} of ${party.N}</p><p class="q">${esc(Q.q)} ${esc(Q.h||'')}</p><h2>${esc(Q.label)}</h2>${Q.areas?`<p class="empty">${Q.areas.map(([i,a])=>esc(info[i].name)+': '+fmt(a)+' km²').join(' · ')}</p>`:''}
   <div class="rlist">${res}</div><h3 class="sub">Leaderboard</h3>${boardHTML(B)}<button id="next">${last?'Show final results':'Next question →'}</button>`;
+  top0();
   $('next').onclick=()=>last?hostEnd():hostQuestion();
   for(const p of ps)if(p.on){const r=B.indexOf(p)+1;send(p.conn,{t:'reveal',Q:{...pub(Q),ans:Q.ans,about:Q.about,label:Q.label,areas:Q.areas},mine:p.ans,score:p.score,rank:r,of:B.filter(x=>x.on).length,top:B.slice(0,5).map(x=>[x.name,x.score])})}
 }
@@ -2877,6 +2899,7 @@ function boardHTML(B){return `<ol class="board">${B.map(p=>`<li class="${p.on?''
 function hostEnd(){
   party.phase='end';const B=board();
   $('panel').innerHTML=`<p class="q">Final results</p>${podium(B.map(p=>[p.name,p.score]))}${boardHTML(B)}<button id="next">Play again</button>`;
+  top0();
   $('next').onclick=hostLobby;
   bcast({t:'end',top:B.map(p=>[p.name,p.score])});
   home();
@@ -2916,6 +2939,7 @@ function playerMsg(m){
   if(!party||!m)return;
   if(m.t==='welcome'){party.name=m.name;party.score=m.score;setPartyChrome(true,`Room ${party.code} · ${m.name}`);playerWait();}
   if(m.t==='players'){party.list=m.list;if($('plist'))$('plist').innerHTML=m.list.map(n=>`<span>${esc(n)}</span>`).join('')}
+  if(m.t==='rules'){party.phase='wait';playerWait(`<div class="fact"><b>Get ready</b><span>${m.N} questions, ${m.T} seconds each. Correct answers score 500 to 1,000 points: the faster, the more. Wrong answers score 0.</span></div>`)}
   if(m.t==='q')playerQuestion(m);
   if(m.t==='got'){clearInterval(party.tick);const w=$('pans');if(w)w.innerHTML='<p class="verdict">Answer sent ✓</p><p class="empty">Waiting for the others…</p>'}
   if(m.t==='reveal')playerReveal(m);
