@@ -51,6 +51,10 @@ main{display:grid;grid-template-columns:minmax(0,1fr);max-width:1400px;margin:au
 #map path.bad,#map circle.bad{fill:var(--acc)}
 #map path.tgt,#map circle.tgt,#map path.miss,#map circle.miss{fill:var(--tgt)}
 #map circle{fill:var(--land);stroke:var(--sea);fill-opacity:.95}
+#map .guess line{stroke:#fff;fill:none}
+#map .guess circle{fill:var(--acc);stroke:#fff}#map .guess circle.ok{fill:var(--ok)}
+#map .guess text{fill:#fff;stroke:#0f2330;paint-order:stroke;font-weight:700;text-anchor:middle;font-family:Inter,sans-serif;pointer-events:none}#map .guess text.ok{fill:#b9f5cf}
+#map .guess{pointer-events:none}
 #zoombtns{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;gap:6px}
 #zoombtns button{width:44px;height:44px;border-radius:12px;border:0;background:rgba(255,255,255,.92);color:#0f2330;font-size:22px;font-weight:600;box-shadow:0 2px 6px rgba(0,0,0,.25)}
 #load{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-weight:500}
@@ -2473,12 +2477,13 @@ let info={},flags={},feats={},S={mode:'find',region:'World',score:0,total:0,stre
 try{best=JSON.parse(localStorage.getItem('geo-best')||'{}')}catch(e){}
 let decks={},M=null,cur=null,Q=null,answered=false;
 
-const svg=d3.select('#map'),g=svg.append('g'),gp=g.append('g'),gd=g.append('g');
+const svg=d3.select('#map'),g=svg.append('g'),gp=g.append('g'),gd=g.append('g'),gl=g.append('g').attr('class','guess');let curK=1;
+const sizeGuess=()=>{const k=curK;gl.selectAll('text').attr('font-size',13/k).attr('stroke-width',3.5/k);gl.selectAll('line').attr('stroke-width',1.6/k).attr('stroke-dasharray',`${5/k} ${4/k}`);gl.selectAll('circle').attr('r',4.5/k).attr('stroke-width',1.5/k)};
 const proj=d3.geoNaturalEarth1().fitExtent([[4,4],[W-4,H-4]],{type:'Sphere'});
 const path=d3.geoPath(proj);
 const zoom=d3.zoom().scaleExtent([1,60]).translateExtent([[-200,-100],[W+200,H+100]]).clickDistance(8).on('zoom',e=>{
   g.attr('transform',e.transform);const k=e.transform.k;
-  gd.selectAll('circle').attr('r',Math.max(1.2,5/Math.sqrt(k))).attr('stroke-width',1/k);
+  gd.selectAll('circle').attr('r',Math.max(1.2,5/Math.sqrt(k))).attr('stroke-width',1/k);curK=k;sizeGuess();
 });
 svg.call(zoom);
 $('zin').onclick=()=>svg.transition().duration(300).call(zoom.scaleBy,1.8);
@@ -2533,7 +2538,7 @@ function marks(){
   });
 }
 function mark(id,cls){g.selectAll(`[data-id="${id}"]`).each(function(){this._m=cls});marks()}
-function clearMarks(){g.selectAll('[data-id]').each(function(){this._m=null});marks()}
+function clearMarks(){g.selectAll('[data-id]').each(function(){this._m=null});marks();gl.selectAll('*').remove()}
 function mainPoly(id){
   let bestA=-1,poly=null;
   for(const f of feats[id]){const ps=f.geometry.type==='MultiPolygon'?f.geometry.coordinates:[f.geometry.coordinates];
@@ -2890,10 +2895,31 @@ function hostReveal(){
   const res=ps.filter(p=>p.on||p.ans).sort((a,b)=>(b.ans?.pts||0)-(a.ans?.pts||0)).map(p=>`<div class="rrow ${p.ans?.ok?'good':'bad'}"><span>${esc(p.name)}</span><span>${p.ans?(p.ans.ok?'✓':'✗ '+esc(Q.kind==='tap'?(info[p.ans.id]?.name||''):(Q.opts.find(o=>o.id===p.ans.id)?.t||''))):'no answer'}</span><b>+${fmt(p.ans?.pts||0)}</b></div>`).join('');
   const last=party.n>=party.N;
   $('panel').innerHTML=`<p class="qnum">Question ${party.n} of ${party.N}</p><p class="q">${esc(Q.q)} ${esc(Q.h||'')}</p><h2>${esc(Q.label)}</h2>${Q.areas?`<p class="empty">${Q.areas.map(([i,a])=>esc(info[i].name)+': '+fmt(a)+' km²').join(' · ')}</p>`:''}
-  <div class="rlist">${res}</div><h3 class="sub">Leaderboard</h3>${boardHTML(B)}<button id="next">${last?'Show final results':'Next question →'}</button>`;
+  <div class="rlist">${res}</div>${Q.kind==='tap'&&ps.some(p=>p.ans)?'<button id="pguess" class="ghost">Show everyone\'s guesses on the map</button>':''}<h3 class="sub">Leaderboard</h3>${boardHTML(B)}<button id="next">${last?'Show final results':'Next question →'}</button>`;
+  if($('pguess'))$('pguess').onclick=()=>toggleGuesses(Q,ps);
   top0();
   $('next').onclick=()=>last?hostEnd():hostQuestion();
   for(const p of ps)if(p.on){const r=B.indexOf(p)+1;send(p.conn,{t:'reveal',Q:{...pub(Q),ans:Q.ans,about:Q.about,label:Q.label,areas:Q.areas},mine:p.ans,score:p.score,rank:r,of:B.filter(x=>x.on).length,top:B.slice(0,5).map(x=>[x.name,x.score])})}
+}
+function toggleGuesses(Q,ps){
+  const btn=$('pguess'),on=btn.dataset.on==='1';
+  gl.selectAll('*').remove();
+  if(on){btn.dataset.on='0';btn.textContent="Show everyone's guesses on the map";zoomIds(Q.ans.slice(0,6),5,.5);return}
+  btn.dataset.on='1';btn.textContent='Hide the guesses';
+  const P=id=>proj([info[id].ll[1],info[id].ll[0]]),by={};
+  for(const p of ps)if(p.ans&&info[p.ans.id]?.ll)(by[p.ans.id]=by[p.ans.id]||[]).push(p);
+  const ids=Object.keys(by);
+  for(const id of ids){
+    const grp=by[id],ok=Q.ans.includes(id),[x,y]=P(id);
+    if(!ok){const near=[...Q.ans].sort((a,b)=>dist(id,a)-dist(id,b))[0],[x2,y2]=P(near);
+      gl.append('line').attr('x1',x).attr('y1',y).attr('x2',x2).attr('y2',y2);mark(id,'bad')}
+    gl.append('circle').attr('cx',x).attr('cy',y).attr('class',ok?'ok':'');
+    const near=ok?null:[...Q.ans].sort((a,b)=>dist(id,a)-dist(id,b))[0];
+    const txt=grp.map(p=>p.name).join(', ')+(ok?' ✓':' · '+km(dist(id,near))+' km');
+    gl.append('text').attr('x',x).attr('y',y).attr('dy','-0.7em').attr('class',ok?'ok':'').text(txt);
+  }
+  for(const a of Q.ans)mark(a,'ok');
+  sizeGuess();zoomIds([...new Set([...ids,...Q.ans.slice(0,6)])],6,.75);
 }
 function boardHTML(B){return `<ol class="board">${B.map(p=>`<li class="${p.on?'':'off'}"><span>${esc(p.name)}</span><b>${pts(p.score)}</b></li>`).join('')}</ol>`}
 function hostEnd(){
