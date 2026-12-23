@@ -132,6 +132,11 @@ select,input{font:inherit;font-size:16px;min-height:44px;padding:0 10px;border-r
 .board li.me{outline:2px solid var(--tgt)}.board li.off{opacity:.5}
 .verdict.big{font:700 clamp(28px,7vw,40px)/1.1 Sora,sans-serif}
 .rank{font-size:17px}
+.board.final li{font-size:18px;padding:12px 14px}
+.board.final li.hidden{background:transparent;border:2px dashed var(--line);color:var(--mute)}
+.board.final li.win{background:color-mix(in srgb,var(--tgt) 40%,var(--panel))}
+.board li.pop{animation:pop .5s ease-out}
+@keyframes pop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.06);opacity:1}100%{transform:scale(1)}}
 .rules{display:grid;gap:10px;margin:12px 0}
 .podium{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:end;margin:12px 0 16px}
 .pod{display:grid;justify-items:center;gap:2px;padding:10px 6px;border-radius:12px 12px 0 0;background:var(--panel);text-align:center;font-size:14px}
@@ -2923,12 +2928,23 @@ function toggleGuesses(Q,ps){
 }
 function boardHTML(B){return `<ol class="board">${B.map(p=>`<li class="${p.on?'':'off'}"><span>${esc(p.name)}</span><b>${pts(p.score)}</b></li>`).join('')}</ol>`}
 function hostEnd(){
-  party.phase='end';const B=board();
-  $('panel').innerHTML=`<p class="q">Final results</p>${podium(B.map(p=>[p.name,p.score]))}${boardHTML(B)}<button id="next">Play again</button>`;
+  party.phase='end';party.final=board();party.rev=0;home();clearMarks();
+  bcast({t:'finale'});hostFinalStep();
+}
+function hostFinalStep(){
+  const B=party.final,n=B.length,r=party.rev;
   top0();
-  $('next').onclick=hostLobby;
-  bcast({t:'end',top:B.map(p=>[p.name,p.score])});
-  home();
+  if(r>=n){
+    $('panel').innerHTML=`<p class="q">Final results</p><h2>🏆 ${esc(B[0].name)} wins!</h2>${podium(B.map(p=>[p.name,p.score]))}${boardHTML(B)}<button id="next">Play again</button>`;
+    $('next').onclick=hostLobby;bcast({t:'end',top:B.map(p=>[p.name,p.score])});return;
+  }
+  const rows=B.map((p,i)=>{const shown=i>=n-r,fresh=i===n-r;
+    return shown?`<li class="${fresh?'pop':''} ${i===0?'win':''}"><span>${esc(p.name)}</span><b>${pts(p.score)}</b></li>`:`<li class="hidden"><span>?</span><b></b></li>`}).join('');
+  const nextPos=n-r;
+  $('panel').innerHTML=`<p class="q">Final results</p><h2>${r===0?'And the ranking is…':nextPos===1?'Only the winner is left…':'Who\'s next?'}</h2>
+  <ol class="board final">${rows}</ol>
+  <button id="next" class="go">${nextPos===1?'Reveal the winner 🏆':'Reveal '+ordinal(nextPos)+' place'}</button>`;
+  $('next').onclick=()=>{party.rev++;hostFinalStep()};
 }
 function podium(T){
   const m=['🥇','🥈','🥉'];
@@ -2966,6 +2982,7 @@ function playerMsg(m){
   if(m.t==='welcome'){party.name=m.name;party.score=m.score;setPartyChrome(true,`Room ${party.code} · ${m.name}`);playerWait();}
   if(m.t==='players'){party.list=m.list;if($('plist'))$('plist').innerHTML=m.list.map(n=>`<span>${esc(n)}</span>`).join('')}
   if(m.t==='rules'){party.phase='wait';playerWait(`<div class="fact"><b>Get ready</b><span>${m.N} questions, ${m.T} seconds each. Correct answers score 500 to 1,000 points: the faster, the more. Wrong answers score 0.</span></div>`)}
+  if(m.t==='finale'){party.phase='finale';clearInterval(party.tick);clearMarks();home();$('panel').innerHTML=`<p class="q">That was the last question!</p><h2>Look at the host screen 👀</h2><p class="empty">The final ranking is being revealed, from last place to first.</p>`}
   if(m.t==='q')playerQuestion(m);
   if(m.t==='got'){clearInterval(party.tick);const w=$('pans');if(w)w.innerHTML='<p class="verdict">Answer sent ✓</p><p class="empty">Waiting for the others…</p>'}
   if(m.t==='reveal')playerReveal(m);
