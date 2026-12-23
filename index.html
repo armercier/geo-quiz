@@ -2926,7 +2926,7 @@ function playerQuestion(m){
   const Q=m.Q;party.phase='q';party.Q=Q;party.n=m.n;party.pick=null;party.sent=!!m.done;
   party.t0=Date.now()-(m.T-m.left)*1000;
   qMap(Q);
-  $('panel').innerHTML=`<p class="qnum">Question ${m.n} of ${m.N}</p>${timerBar()}${qHead(Q)}<div id="pans">${party.sent?'<p class="verdict">Answer sent ✓</p>':Q.kind==='choice'?qOpts(Q,true):'<p class="empty" id="tapmsg">Tap the country on your map, then press Submit.</p><button id="psub" class="go" disabled>Submit</button>'}</div>`;
+  $('panel').innerHTML=`<p class="qnum">Question ${m.n} of ${m.N}</p>${timerBar()}${qHead(Q)}<div id="pans">${party.sent?'<p class="verdict">Answer sent ✓</p>':Q.kind==='choice'?qOpts(Q,true):'<p class="empty" id="tapmsg">Tap the country on your map, then press Submit. The name stays hidden until the answer is revealed.</p><button id="psub" class="go" disabled>Submit</button>'}</div>`;
   runTimer(m.T,party.t0,()=>{if(!party.sent){const w=$('pans');if(w)w.innerHTML='<p class="verdict bad">Time is up!</p>'}party.phase='closed'});
   if(Q.kind==='choice'){const o=$('panel').querySelector('.opts');if(o)o.onclick=e=>{const b=e.target.closest('button');if(b){b.classList.add('sel');playerSend(b.dataset.o)}}}
   else{const b=$('psub');if(b)b.onclick=()=>party.pick&&playerSend(party.pick)}
@@ -2935,7 +2935,7 @@ function playerQuestion(m){
 function playerTap(id){
   if(party.phase!=='q'||party.sent||party.Q.kind!=='tap')return;
   clearMarks();mark(id,'sel');party.pick=id;
-  const b=$('psub');if(b){b.disabled=false;b.textContent='Submit: '+info[id].name}
+  const b=$('psub');if(b){b.disabled=false;b.textContent='Submit my answer'}
 }
 function playerSend(id){
   if(party.sent||party.phase!=='q')return;party.sent=true;
